@@ -1,0 +1,21 @@
+# Notes for Claude Code
+
+Goal: cancel a steady low hum near a pillow, with an Android phone as the microphone and controller and a Bluetooth (or wired) speaker. Static site, no build step, meant for GitHub Pages from `main`. See README.md for the design.
+
+This repo is public: never add names, addresses, places or recordings.
+
+## Findings so far (from one 6-second phone recording)
+- Two clean tones at 35.2 and 37.1 Hz, about 15% of the recorded energy. A smeared cluster at 65-85 Hz holds over half.
+- Best-case prediction, 37 Hz tones: about -11 dB at 20 ms delay, -8 at 50 ms, -7 at 100-300 ms. So a long fixed delay is fine.
+- Best-case prediction, 75 Hz cluster: -13 dB at 10 ms, -1 dB at 50 ms. Out of reach over Bluetooth.
+- Timing error limit at 37 Hz: 1 ms gives -13 dB, 2 ms gives -7 dB, 4.5 ms gives no benefit, 10 ms makes it 5 dB louder.
+- This engine on that recording, simulated room, 200 ms delay: about -6 dB in the 33-40 Hz band.
+
+## Status
+- `npm test` passes (9 tests). The page was also run in headless Chromium with a simulated room.
+- Published at https://soichih.github.io/hum-canceller/ (Pages, `main`, root).
+- Never tried on a real phone, speaker or room.
+
+## Next
+1. On the phone: can the speaker play 37 Hz, and is its delay steady to about 2 ms over 10 minutes?
+2. If both hold, try canceling. If the web page is too limited (screen must stay on, mic processing, Bluetooth call mode), consider a native Android app.

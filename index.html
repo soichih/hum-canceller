@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Hum canceller</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Measure a speaker and cancel a steady low hum near your pillow, using your phone.">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--bg:#17131b;--up:#231d29;--line:#43394c;--ink:#f3eef5;--dim:#bdb2c4;--hum:#ff8d72;--calm:#86d6c4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Roboto,sans-serif;overflow-x:clip;padding-bottom:96px}
+main,header{max-width:640px;margin:auto;padding:0 18px}
+h1{font-size:32px;line-height:1.1;margin:28px 0 6px}h2{font-size:21px;margin:0 0 4px}p{margin:6px 0 12px}.dim{color:var(--dim)}
+section{border-top:1px solid var(--line);padding:24px 0}
+canvas{width:100%;height:190px;display:block}
+button,select,input[type=number]{font:inherit;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--up);color:var(--ink);padding:0 16px}
+button{cursor:pointer;font-weight:600}button.go{background:var(--calm);border-color:var(--calm);color:#10201c}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--calm);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}input[type=number]{width:104px}input[type=range]{width:100%;height:44px;accent-color:var(--calm)}
+.out{background:var(--up);border-radius:12px;padding:12px 14px;margin-top:12px;white-space:pre-line}.out:empty{display:none}.bad{color:var(--hum)}.good{color:var(--calm)}
+.big{font-size:40px;font-weight:700;line-height:1.1}
+#bar{position:fixed;inset:auto 0 0 0;background:var(--up);border-top:1px solid var(--line);padding:10px 18px calc(10px + env(safe-area-inset-bottom,0px));display:none;gap:12px;align-items:center;justify-content:space-between;z-index:2}#bar.on{display:flex}#bar button{background:var(--hum);border-color:var(--hum);color:#2a100a;min-width:110px}
+#night{position:fixed;inset:0;background:#000;color:#4a4a4a;display:none;place-items:center;text-align:center;z-index:9}#night.on{display:grid}
+</style></head><body>
+<header><h1>Hum canceller</h1>
+<p class="dim">An experiment. Your phone listens near your pillow, learns how your speaker sounds there, then plays the opposite of a steady low hum. Sound is processed on this phone and never uploaded.</p></header>
+<main>
+<section><h2>Listen</h2>
+<p>Put the phone near your pillow, not under it. Allow the microphone.</p>
+<div class="row"><button class="go" id="mic">Start microphone</button><select id="dev" aria-label="Microphone" hidden></select></div>
+<canvas id="spec" role="img" aria-label="Live sound level from 20 to 120 hertz"></canvas>
+<div class="out" id="heard"></div>
+<div class="row"><button id="rec" disabled>Record</button><span id="recT" class="dim">Records the low sounds only, for later study.</span></div></section>
+
+<section><h2>Set the volume limit</h2>
+<p>Start low. This is the loudest the app will ever play, on top of your phone and speaker volume. If anything buzzes or rattles, turn it down.</p>
+<label for="lvl">Limit: <b id="lvlT">10%</b></label><input type="range" id="lvl" min="2" max="50" value="10">
+<div class="row"><button data-tone="37" disabled>Play 37 Hz</button><button data-tone="50" disabled>Play 50 Hz</button><button data-tone="75" disabled>Play 75 Hz</button></div>
+<p class="dim">You want a deep, smooth hum. Very low tones are faint even when they are working.</p></section>
+
+<section><h2>Measure the speaker</h2>
+<p>Plays four rising tones, about 40 seconds in all. Stay quiet and leave the phone where it will be at night. Do this again whenever you move something, change the volume or reconnect Bluetooth.</p>
+<button class="go" id="cal" disabled>Measure speaker</button><canvas id="resp" role="img" aria-label="Speaker strength by frequency" hidden></canvas><div class="out" id="calO"></div></section>
+
+<section><h2>Check the timing</h2>
+<p>Plays one steady tone and watches how much the speaker's delay wanders. Canceling 37 Hz needs it steady to about 2 ms.</p>
+<div class="row"><select id="drF" aria-label="Test tone"><option value="42.5">42.5 Hz tone</option><option value="50">50 Hz tone</option><option value="60">60 Hz tone</option></select><select id="drT" aria-label="Test length"><option value="2">2 minutes</option><option value="10" selected>10 minutes</option></select><button class="go" id="dr" disabled>Start timing test</button></div>
+<canvas id="drift" role="img" aria-label="Delay change over time" hidden></canvas><div class="out" id="drO"></div></section>
+
+<section><h2>Cancel the hum</h2>
+<p>The hum must be on. These are the tones to cancel, in hertz. Leave a box empty if you need fewer.</p>
+<div class="row"><input type="number" id="t0" step="0.1" min="25" max="90" value="35.2" aria-label="Tone 1"><input type="number" id="t1" step="0.1" min="25" max="90" value="37.1" aria-label="Tone 2"><button id="fill" disabled>Use what it hears now</button></div>
+<div class="row"><button class="go" id="can" disabled>Start canceling</button><button id="ab" disabled>Compare on and off</button><button id="dark" disabled>Dark screen</button></div>
+<div class="out" id="canO"></div><div class="out" id="abO"></div>
+<p class="dim">It mutes itself if the hum gets louder. Don't rely on it overnight until you have watched it work through several cycles of the hum. Keep the phone plugged in and uncovered.</p></section>
+</main>
+<div id="bar"><span id="barT"></span><button id="stop">Stop</button></div>
+<div id="night"><p>Still running<br>Tap to show the screen</p></div>
+<script type="module" src="app.js"></script></body></html>
