@@ -11,10 +11,17 @@ This repo is public: never add names, addresses, places or recordings.
 - Timing error limit at 37 Hz: 1 ms gives -13 dB, 2 ms gives -7 dB, 4.5 ms gives no benefit, 10 ms makes it 5 dB louder.
 - This engine on that recording, simulated room, 200 ms delay: about -6 dB in the 33-40 Hz band.
 
+## Speaker measurement
+- Tones switched on and off replaced the sweep. All tones share one delay and drift; strength and phase are measured per tone, because speaker and room timing differ by frequency.
+- Simulated with a weak speaker, error at 35-37 Hz is about 15%, against 26% for the sweep. It also survives steady delay drift, which broke the sweep.
+- Volume is found by quick probes, and never goes above the user's limit.
+- No microphone template: the mic's response is in both the hum and the speaker measurement, so it cancels out.
+- First try on a real phone, with the old sweep: no tone was picked up although the speaker was audible. Cause not known yet.
+
 ## Status
-- `npm test` passes (9 tests). The page was also run in headless Chromium with a simulated room.
+- `npm test` passes (12 tests). The page was also run in headless Chromium with a simulated room.
 - Published at https://soichih.github.io/hum-canceller/ (Pages, `main`, root).
-- Never tried on a real phone, speaker or room.
+- Canceling has not been tried in a real room.
 
 ## Next
 1. On the phone: can the speaker play 37 Hz, and is its delay steady to about 2 ms over 10 minutes?

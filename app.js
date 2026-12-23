@@ -1,4 +1,4 @@
-import { spectrum, peaks, sweepResponse, lockin, wav } from './analysis.js';
+import { spectrum, peaks, burstPlan, probePlan, nextLevel, START, burstResponse, HEARD, lockin, wav } from './analysis.js';
 const $ = i => document.getElementById(i), TAU = 2 * Math.PI, css = n => getComputedStyle(document.documentElement).getPropertyValue(n);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 let ctx, node, stream, src, fd = 1000, mode = 'idle', cal = null, job = null, rec = null, lock = null, found = [];
@@ -50,7 +50,7 @@ function onMsg(m) {
 }
 let tickN = 0, trip = '', tripAt = 0;
 function ui() {
-  const run = mode !== 'idle' || !!job; $('bar').classList.toggle('on', run); $('barT').textContent = { tone: job?.label || 'Playing a tone', sweep: 'Measuring', cancel: 'Canceling' }[mode] || 'Working';
+  const run = mode !== 'idle' || !!job; $('bar').classList.toggle('on', run); $('barT').textContent = { tone: job?.label || 'Playing a tone', bursts: 'Measuring', cancel: 'Canceling' }[mode] || 'Working';
   const ready = !!stream && !run; for (const b of ['cal', 'dr']) $(b).disabled = !ready; document.querySelectorAll('[data-tone]').forEach(b => b.disabled = !ready);
   $('can').disabled = !ready || !cal; $('ab').disabled = mode !== 'cancel' || ab; $('dark').disabled = mode !== 'cancel'; $('lvl').disabled = run; $('dev').disabled = run;
   if (run) navigator.wakeLock?.request('screen').then(l => { if (mode === 'idle' && !job) l.release(); else { lock?.release(); lock = l; } }).catch(() => {}); else { lock?.release(); lock = null; $('night').classList.remove('on'); }
@@ -80,31 +80,37 @@ function endRec() { const d = flat(rec, rec.length), a = document.createElement(
 $('rec').onclick = () => { if (rec) endRec(); else { rec = []; $('rec').textContent = 'Stop and save'; } };
 
 // ---------- volume and tones ----------
-$('lvl').value = store.get('level') || 10; const showL = () => $('lvlT').textContent = $('lvl').value + '%'; showL();
+$('lvl').value = store.get('level') || 30; const showL = () => $('lvlT').textContent = $('lvl').value + '%'; showL();
 $('lvl').oninput = () => { showL(); store.set('level', $('lvl').value); if (cal) { cal = null; say('calO', 'The volume limit changed. Measure the speaker again.'); ui(); } };
 document.querySelectorAll('[data-tone]').forEach(b => b.onclick = () => { job = { label: `Playing ${b.dataset.tone} Hz` }; send({ type: 'start', cfg: { mode: 'tone', f: +b.dataset.tone, level: level() } }); });
 
 // ---------- measure ----------
-$('cal').onclick = () => {
-  const x = [], r = []; let n0 = -1; const P = 10, reps = 4; cal = null; say('calO', 'Measuring. Please stay quiet.');
+// Quick probes first, louder each time until the low tones are clear, then the full measurement at that level.
+$('cal').onclick = () => { cal = null; $('resp').hidden = true; measure(Math.min(START, level()), probePlan(), true); };
+function measure(lv, plan, probe) {
+  const x = [], r = []; let n0 = -1; const pct = Math.max(1, Math.round(lv * 100)) + '%';
+  say('calO', probe ? `Finding the right volume: trying ${pct}. Please stay quiet.` : `Measuring at ${pct}. Please stay quiet.`);
   job = {
-    data(m) { if (n0 < 0) return; for (let i = 0; i < 100; i++) if (m.n - 99 + i >= n0) { x.push(m.x[i]); r.push(m.r[i]); } $('barT').textContent = `Measuring, ${Math.max(0, Math.round(P * reps - x.length / fd))} s left`; },
+    data(m) { if (n0 < 0) return; for (let i = 0; i < 100; i++) if (m.n - 99 + i >= n0) { x.push(m.x[i]); r.push(m.r[i]); } $('barT').textContent = `${probe ? 'Finding volume' : 'Measuring'}, ${Math.max(0, Math.round(plan.end - x.length / fd))} s left`; },
     mode(m) {
-      if (m.mode === 'sweep') { n0 = m.n; return; }
-      if (x.length < (P * reps - 1) * fd) return say('calO', 'Measurement stopped early.');
-      const c = sweepResponse(x, r, fd, P, reps), q = f => { const a = c.snr(f); return a > 10 ? 'clear' : a > 5 ? 'weak' : 'not heard'; }, fs = [35, 37, 42, 50, 75], ok = c.snr(37) > 5;
-      cal = [37, 50, 75].some(f => c.snr(f) > 5) ? c : null;
-      say('calO', cal ? `Delay: ${Math.round(c.delay * 1000)} ms\n${fs.map(f => `${f} Hz: ${q(f)}`).join('\n')}\n${ok ? 'The phone can hear this speaker at 37 Hz, so canceling is worth a try.' : 'This speaker is too weak at 37 Hz here. Move it closer, raise the volume a little, or use a bigger speaker.'}` : 'The phone could not hear the speaker. Check that sound comes from the speaker you expect, move it closer, or raise the volume a little.', ok ? 'good' : 'bad');
-      if (cal) drawResp(c);
+      if (m.mode === 'bursts') { n0 = m.n; return; }
+      if (x.length < (plan.end - 0.5) * fd) return say('calO', 'Measurement stopped early.');
+      if (probe) { const z = nextLevel(burstResponse(x, r, fd, plan), lv, level()); setTimeout(() => measure(z.level, z.again ? probePlan() : burstPlan({ gain: z.gain }), z.again)); return; }
+      const c = burstResponse(x, r, fd, plan), q = f => { const a = c.snr(f); return a > 6 ? 'clear' : a > HEARD ? 'weak' : 'not heard'; }, some = c.curve.some(p => p[2] > HEARD), low = Math.min(c.snr(35), c.snr(37)) > HEARD, buzz = c.buzz.some(b => b > 1.5);
+      cal = c.curve.some(p => p[0] < 90 && p[2] > HEARD) ? c : null;
+      const why = low ? 'The phone can hear this speaker at 35 to 37 Hz, so canceling is worth a try.'
+        : !some ? 'The phone could not pick out any of the tones. If you heard them, move the speaker closer, or raise the limit or the volume on the speaker a little. If that changes nothing, the phone may be filtering the sound out, or the Bluetooth delay may be jumping around: try a cable.'
+        : 'The phone hears this speaker, but not low enough. ' + (buzz ? 'At low notes it mostly makes overtones, which is the buzz you hear. A louder setting will not fix that. A subwoofer would.' : `It was tested at ${pct}${lv > level() * .98 ? ', your limit' : ''}. Move it closer, raise the limit a little, or use a subwoofer.`);
+      say('calO', `${some ? `Volume chosen: ${pct}\nDelay: about ${Math.round(c.delay * 1000)} ms${Math.abs(c.drift) > .002 ? `, drifting ${Math.abs(c.drift * 1000).toFixed(0)} ms over the test` : ''}\n${[35, 37, 42.5, 52, 75, 130].map(f => `${f} Hz: ${q(f)}`).join('\n')}\n` : ''}${why}`, low ? 'good' : 'bad');
+      if (some) drawResp(c); ui();
     },
   };
-  send({ type: 'start', cfg: { mode: 'sweep', f0: 25, f1: 110, dur: 8, period: P, reps, level: level() } }); ui();
-};
+  send({ type: 'start', cfg: { mode: 'bursts', plan, level: lv } }); ui();
+}
 function drawResp(c) {
-  $('resp').hidden = false; const { g, w, h } = frame('resp'), px = f => (f - 26) / 80 * w, mx = Math.max(...c.curve.map(p => p[1])), y = v => 24 + Math.min(1, -20 * Math.log10(v / mx + 1e-9) / 40) * (h - 48);
-  g.fillText('Speaker strength at the phone', 0, 14); g.textAlign = 'center'; for (const f of [37, 50, 75, 95]) g.fillText(f + ' Hz', px(f), h - 5);
-  g.strokeStyle = css('--line'); g.beginPath(); for (const f of [37, 75]) g.moveTo(px(f), 24), g.lineTo(px(f), h - 22); g.stroke();
-  g.strokeStyle = css('--calm'); g.lineWidth = 3; g.beginPath(); c.curve.forEach(([f, v], i) => g[i ? 'lineTo' : 'moveTo'](px(f), y(v))); g.stroke();
+  $('resp').hidden = false; const { g, w, h } = frame('resp'), px = f => 16 + Math.log(f / 32) / Math.log(165 / 32) * (w - 32), mx = Math.max(...c.curve.filter(p => p[2] > HEARD).map(p => p[1])), y = v => 34 + Math.max(0, Math.min(1, -20 * Math.log10(v / mx + 1e-9) / 40)) * (h - 62);
+  g.fillText('Speaker strength at the phone. Hollow: not heard', 0, 14); g.textAlign = 'center'; for (const f of [36, 52, 75, 130]) g.fillText(f + ' Hz', px(f), h - 5);
+  g.strokeStyle = g.fillStyle = css('--calm'); g.lineWidth = 2; for (const [f, v, q] of c.curve) { g.beginPath(); g.arc(px(f), y(v), 5, 0, TAU); if (q > HEARD) g.fill(); else g.stroke(); }
 }
 
 // ---------- timing test ----------
@@ -148,8 +154,8 @@ $('can').onclick = () => {
   const f = ['t0', 't1'].map(i => parseFloat($(i).value)).filter(v => v >= 25 && v <= 90); say('abO', '');
   if (!f.length) return say('canO', 'Enter at least one tone between 25 and 90 Hz.', 'bad');
   if (f.length > 1 && Math.abs(f[0] - f[1]) < 1) return say('canO', 'The two tones must be at least 1 Hz apart.', 'bad');
-  const w = f.filter(v => cal.snr(v) < 5); if (w.length) return say('canO', `The phone can't hear your speaker well enough at ${w.join(' and ')} Hz, so canceling there could make it louder.`, 'bad');
-  const pf = [42.5, 47, 52].find(p => f.every(v => Math.abs(v - p) > 3)), pilot = cal.snr(pf) > 8 ? { f: pf, S: cal.at(pf), level: level() * .08 } : undefined;
+  const w = f.filter(v => cal.snr(v) < HEARD); if (w.length) return say('canO', `The phone can't hear your speaker well enough at ${w.join(' and ')} Hz, so canceling there could make it louder.`, 'bad');
+  const pf = [42.5, 47, 52].find(p => f.every(v => Math.abs(v - p) > 3)), pilot = cal.snr(pf) > 5 ? { f: pf, S: cal.at(pf), level: level() * .08 } : undefined;
   trip = ''; job = { label: 'Canceling' }; send({ type: 'active', on: true }); send({ type: 'start', cfg: { mode: 'cancel', level: level(), delay: cal.delay, tones: f.map(v => ({ f: v, S: cal.at(v) })), pilot } });
   // The engine's cancel start turns itself on; pausing is only for comparisons.
 };

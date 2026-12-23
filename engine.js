@@ -59,7 +59,7 @@ export class Engine {
     if (!c) { this.mode = 'idle'; this.post({ type: 'mode', mode: 'idle' }); return; }
     this.mode = c.mode; this.cap = Math.min(0.5, c.level ?? 0.2);
     if (c.mode === 'tone') { this.ph = 0; this.f = c.f; }
-    if (c.mode === 'sweep') { this.sw = { f0: c.f0, f1: c.f1, dur: c.dur, period: c.period, reps: c.reps }; }
+    if (c.mode === 'bursts') this.bu = c.plan;
     if (c.mode === 'cancel') this.beginCancel(c);
     this.post({ type: 'mode', mode: this.mode, n: this.n });
   }
@@ -86,14 +86,11 @@ export class Engine {
     let y = 0;
     const m = this.mode, fs = this.fs;
     if (m === 'tone') { y = this.cap * Math.sin(this.ph); this.ph += TAU * this.f / fs; if (this.ph > TAU) this.ph -= TAU; }
-    else if (m === 'sweep') {
-      const s = this.sw, tt = this.t / fs, rep = Math.floor(tt / s.period), u = tt - rep * s.period;
-      if (rep >= s.reps) { if (!this.stopping) this.stop(); }
-      else if (u < s.dur) {
-        // Logarithmic sweep: spends more time on low notes. Signs + - - + stop a steady hum from posing as the speaker.
-        const q = Math.log(s.f1 / s.f0), e = Math.min(1, u / 0.3, (s.dur - u) / 0.3) * [1, -1, -1, 1][rep & 3];
-        y = this.cap * e * Math.sin(TAU * s.f0 * s.dur / q * (Math.exp(u * q / s.dur) - 1));
-      }
+    else if (m === 'bursts') { // silence, then short tones with gaps between them, then silence for the last one to arrive
+      const s = this.bu, tt = this.t / fs; if (this.t === 0) s.j = 0; while (s.j < s.list.length && tt >= s.list[s.j].t + s.list[s.j].on) s.j++;
+      const b = s.list[s.j], u = b ? tt - b.t : 0;
+      if (tt >= s.end) { if (!this.stopping) this.stop(); }
+      else if (b && u >= 0) y = this.cap * b.gain * b.sign * Math.min(1, u / 0.1, (b.on - u) / 0.1) * Math.sin(TAU * b.f * u);
     } else if (m === 'cancel') {
       const a = 1 / (0.05 * fs);
       let mag = 0;

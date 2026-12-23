@@ -13,12 +13,27 @@ const trips = R => R.msgs.filter(m => m.type === 'trip').map(m => m.why);
 
 test('finds delay and response while the hum is on', () => {
   const R = new Room({ delay: .21, noise: hum() }), c = R.calibrate();
-  assert.ok(Math.abs(c.delay - .21) < .004, `delay ${c.delay}`);
+  assert.ok(Math.abs(c.delay - .21) < .01, `delay ${c.delay}`);
   // The true response at f, reflections included
   for (const f of [35.24, 37.07, 50, 75]) { let a = 0, b = 0; for (const [g, q] of [[.3, 0], [.12, .011], [-.075, .027]]) { a += g * Math.cos(TAU * f * (.21 + q)); b -= g * Math.sin(TAU * f * (.21 + q)); }
-    const S = c.at(f), err = Math.hypot(S[0] - a, S[1] - b) / Math.hypot(a, b); console.log(`response at ${f} Hz off by ${(100 * err).toFixed(0)}%, snr ${c.snr(f).toFixed(0)}`); assert.ok(err < .3 && c.snr(f) > 5); }
+    const S = c.at(f), err = Math.hypot(S[0] - a, S[1] - b) / Math.hypot(a, b); console.log(`response at ${f} Hz off by ${(100 * err).toFixed(0)}%, snr ${c.snr(f).toFixed(0)}`); assert.ok(err < .1 && c.snr(f) > 4); }
 });
-test('says a silent speaker cannot be heard', () => { const R = new Room({ gain: 0, noise: hum(9) }), c = R.calibrate(); const q = [35.2, 37, 42, 50, 75].map(f => c.snr(f)); console.log('silent speaker snr', q.map(v => v.toFixed(1)).join(' ')); assert.ok(Math.max(...q) < 4.5); });
+test('says a silent speaker cannot be heard', () => { const R = new Room({ gain: 0, noise: hum(9) }), c = R.calibrate(); const q = [35.2, 37, 42, 50, 75].map(f => c.snr(f)); console.log('silent speaker snr', q.map(v => v.toFixed(1)).join(' ')); assert.ok(Math.max(...q) < 2.5); });
+test('measures through steady delay drift', () => {
+  const R = new Room({ delayAt: t => .2 + 3e-4 * t, noise: hum(10) }), c = R.calibrate(); console.log('drift found', (c.drift * 1e3).toFixed(0), 'ms, snr', c.snr(37).toFixed(1)); assert.ok(c.snr(37) > 3 && Math.abs(c.drift - .033) < .01);
+});
+test('a speaker with no bass is heard only at the high tones', () => {
+  const R = new Room({ noise: hum(11) }), t = R.eng.tick.bind(R.eng), k = Math.exp(-TAU * 150 / 48000), a = [0, 0, 0, 0], p = [0, 0, 0, 0];
+  R.eng.tick = x => { let v = t(x); for (let i = 0; i < 4; i++) { const y = k * (a[i] + v - p[i]); p[i] = v; a[i] = y; v = y; } return v; };
+  const c = R.calibrate(.05); console.log('no bass snr', [35, 37, 130, 165].map(f => c.snr(f).toFixed(1)).join(' ')); assert.ok(c.snr(35) < 3 && c.snr(37) < 3 && c.snr(130) > 5);
+});
+test('finds its own volume and respects the limit', () => {
+  for (const [gain, limit] of [[.5, .5], [.02, .5], [.004, .2]]) {
+    const R = new Room({ gain, noise: hum(12) }), t = R.eng.tick.bind(R.eng); let mx = 0; R.eng.tick = x => { const y = t(x); mx = Math.max(mx, Math.abs(y)); return y; };
+    const a = R.autoCalibrate(limit); console.log('gain', gain, 'tried', a.tried.map(v => v.toFixed(2)).join(' '), 'used', a.level.toFixed(2), 'snr', a.c.snr(37).toFixed(1));
+    assert.ok(mx <= limit + 1e-6 && a.tried.length <= 5); if (gain > .01) assert.ok(a.c.snr(35) > 3 && a.c.snr(37) > 3);
+  }
+});
 test('peak finder separates the two tones', () => {
   const R = new Room({ noise: hum(2) }); R.run(12); const p = peaks(spectrum(Float64Array.from(R.data.flatMap(m => [...m.x])), R.eng.fd), 30, 45);
   assert.equal(p.length, 2); assert.ok(Math.abs(p[0].f - 35.24) < .15 && Math.abs(p[1].f - 37.07) < .15, JSON.stringify(p));

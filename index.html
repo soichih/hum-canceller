@@ -31,13 +31,13 @@ button{cursor:pointer;font-weight:600}button.go{background:var(--calm);border-co
 <div class="row"><button id="rec" disabled>Record</button><span id="recT" class="dim">Records the low sounds only, for later study.</span></div></section>
 
 <section><h2>Set the volume limit</h2>
-<p>Start low. This is the loudest the app will ever play, on top of your phone and speaker volume. If anything buzzes or rattles, turn it down.</p>
-<label for="lvl">Limit: <b id="lvlT">10%</b></label><input type="range" id="lvl" min="2" max="50" value="10">
+<p>The app picks its own volume when it measures, but never goes above this limit. This is the loudest the app will ever play, on top of your phone and speaker volume. If anything buzzes or rattles, turn it down.</p>
+<label for="lvl">Never louder than: <b id="lvlT">30%</b></label><input type="range" id="lvl" min="2" max="50" value="30">
 <div class="row"><button data-tone="37" disabled>Play 37 Hz</button><button data-tone="50" disabled>Play 50 Hz</button><button data-tone="75" disabled>Play 75 Hz</button></div>
 <p class="dim">You want a deep, smooth hum. Very low tones are faint even when they are working.</p></section>
 
 <section><h2>Measure the speaker</h2>
-<p>Plays four rising tones, about 40 seconds in all. Stay quiet and leave the phone where it will be at night. Do this again whenever you move something, change the volume or reconnect Bluetooth.</p>
+<p>Starts quietly and turns itself up until your phone can hear the low tones. Then it plays 13 tones on and off, three times over. It takes 2 to 3 minutes. Stay quiet and leave the phone where it will be at night. Do this again whenever you move something, change the volume or reconnect Bluetooth.</p>
 <button class="go" id="cal" disabled>Measure speaker</button><canvas id="resp" role="img" aria-label="Speaker strength by frequency" hidden></canvas><div class="out" id="calO"></div></section>
 
 <section><h2>Check the timing</h2>
