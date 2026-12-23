@@ -68,10 +68,15 @@ function frame(id) { const c = $(id), r = devicePixelRatio || 1, w = c.clientWid
 function draw() {
   if (X.length < 20) return;
   const sp = spectrum(flat(X, 120), fd, 16384), { g, w, h } = frame('spec'), lo = 20, hi = 120, px = f => (f - lo) / (hi - lo) * w, top = 30, base = h - 22;
-  let mx = 1e-7; for (let f = 25; f < hi; f += sp.df) mx = Math.max(mx, sp.a[Math.round(f / sp.df)]);
+  // While canceling, for each tone: the hum as it would be without us, and our own sound as loud as it arrives at the phone.
+  const T = mode === 'auto' && locked ? tones.filter(t => t.gain) : [];
+  let mx = 1e-7; for (let f = 25; f < hi; f += sp.df) mx = Math.max(mx, sp.a[Math.round(f / sp.df)]); for (const t of T) mx = Math.max(mx, t.noise, t.out * t.gain);
   const y = v => base - Math.max(0, 1 + Math.log10(v / mx + 1e-9) / 2.2) * (base - top);
   g.textAlign = 'center'; for (const f of [40, 60, 80, 100]) g.fillText(f + ' Hz', px(f), h - 5);
   g.beginPath(); g.moveTo(0, base); for (let i = Math.ceil(lo / sp.df); i * sp.df <= hi; i++) g.lineTo(px(i * sp.df), y(sp.a[i])); g.lineTo(w, base); g.closePath(); g.fillStyle = css(mode === 'auto' ? '--calm' : '--hum'); g.fill();
+  $('key').hidden = !T.length; g.lineWidth = 4;
+  for (const t of T) for (const [v, c, d] of [[t.noise, '--hum', -1], [t.out * t.gain, '--own', 1]]) { g.strokeStyle = css(c); g.beginPath(); g.moveTo(px(t.f) + 4 * d, y(v)); g.lineTo(px(t.f) + 22 * d, y(v)); g.stroke(); }
+  if (mode === 'auto') say('heard', '');
   if (mode !== 'idle') return;
   if (X.length < 60) return say('heard', 'Listening. Give it a few seconds.');
   found = peaks(sp, 30, 45); g.fillStyle = css('--ink'); found.forEach((p, i) => g.fillText(p.f.toFixed(1), px(p.f) + (found.length > 1 ? (i ? 16 : -16) : 0), Math.max(14, y(p.a) - 8)));
@@ -151,14 +156,14 @@ function drawDrift(p, total) {
 }
 
 // ---------- cancel ----------
-let ab = false, abLog = null, locked = false, startedAt = 0;
+let ab = false, abLog = null, locked = false, tones = [];
 $('go').onclick = async () => {
   if (!stream && !await startMic()) return;
-  ended = trip = ''; locked = false; wasAuto = true; startedAt = Date.now(); say('abO', ''); say('canO', 'Listening for the hum. The speaker is silent.');
+  ended = trip = ''; locked = false; wasAuto = true; say('abO', ''); say('canO', 'Listening for the hum. The speaker is silent.');
   job = { label: 'Canceling the hum' }; send({ type: 'start', cfg: { mode: 'auto', level: level() } }); ui();
 };
 function onAuto(m) {
-  abLog?.push(m); if (mode !== 'auto' || ended) return;
+  abLog?.push(m); tones = m.tones; if (mode !== 'auto' || ended) return;
   const now = m.state === 'on' || m.state === 'paused'; if (now !== locked) { locked = now; ui(); }
   const f = m.tones.map(t => t.f.toFixed(1) + ' Hz').join(' and '), st = {
     listen: m.waited < 9 ? 'Listening for the hum. The speaker is silent.' : 'No steady hum right now. Waiting quietly, and it will start by itself when the hum does.',

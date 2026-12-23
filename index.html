@@ -4,7 +4,7 @@
 <meta name="description" content="Measure a speaker and cancel a steady low hum near your pillow, using your phone.">
 <link rel="icon" href="data:,">
 <style>
-:root{color-scheme:dark;--bg:#17131b;--up:#231d29;--line:#43394c;--ink:#f3eef5;--dim:#bdb2c4;--hum:#ff8d72;--calm:#86d6c4}
+:root{color-scheme:dark;--bg:#17131b;--up:#231d29;--line:#43394c;--ink:#f3eef5;--dim:#bdb2c4;--hum:#ff8d72;--calm:#86d6c4;--own:#b9a5ff}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Roboto,sans-serif;overflow-x:clip;padding-bottom:96px}
 main,header{max-width:640px;margin:auto;padding:0 18px}
@@ -31,7 +31,7 @@ summary{cursor:pointer;font-weight:600;font-size:18px;min-height:44px}h3{font-si
 
 <section><h2>What the phone hears</h2>
 <div class="row"><button id="mic">Just listen</button><select id="dev" aria-label="Microphone" hidden></select></div>
-<div id="listen" hidden><canvas id="spec" role="img" aria-label="Live sound level from 20 to 120 hertz"></canvas><div class="out" id="heard"></div></div>
+<div id="listen" hidden><canvas id="spec" role="img" aria-label="Live sound level from 20 to 120 hertz"></canvas><p id="key" class="dim" hidden><b style="color:var(--calm)">Green</b>: what the phone hears now. <b style="color:var(--hum)">Orange mark</b>: about how loud the hum would be without the app. <b style="color:var(--own)">Purple mark</b>: the app's own sound, as loud as it reaches the phone. When it works, the two marks are level and the green spike is well below them.</p><div class="out" id="heard"></div></div>
 <div class="row"><button id="rec" disabled>Record</button><span id="recT" class="dim">Records the low sounds only, for later study.</span></div></section>
 
 <section><details><summary>Speaker checks (optional)</summary>

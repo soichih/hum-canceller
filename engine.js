@@ -221,6 +221,6 @@ export class Engine {
   report() {
     const L = this.sec(1), E = this.state === 'on' ? this.fit(this.last(L), this.n - L + 1, L) : [];
     this.post({ type: 'auto', n: this.n, state: this.state === 'on' && !this.active ? 'paused' : this.state, waited: (this.n - this.from) / this.fd, limited: this.tones.some(o => o.limited),
-      tones: this.tones.map((o, k) => ({ f: o.f, noise: o.H, heard: E[k] ? Math.hypot(...E[k]) : null, out: Math.hypot(...o.T) })) });
+      tones: this.tones.map((o, k) => ({ f: o.f, noise: o.H, heard: E[k] ? Math.hypot(...E[k]) : null, out: Math.hypot(...o.T), gain: o.known && o.K ? Math.hypot(...o.K.x[2]) : 0 })) }); // gain: how strongly the speaker arrives at the microphone
   }
 }
