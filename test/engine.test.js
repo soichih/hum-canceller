@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert';
 import { Room, bandDb, rng } from './sim.js';
-import { spectrum, peaks } from '../analysis.js';
+import { spectrum, peaks, pickPilot } from '../analysis.js';
 const TAU = 2 * Math.PI;
 // Two tones whose pitch wanders slightly, plus broadband noise.
 function hum(seed = 1, on = () => 1, wander = 0.05) {
@@ -27,6 +27,10 @@ test('a speaker with no bass is heard only at the high tones', () => {
   R.eng.tick = x => { let v = t(x); for (let i = 0; i < 4; i++) { const y = k * (a[i] + v - p[i]); p[i] = v; a[i] = y; v = y; } return v; };
   const c = R.calibrate(.05); console.log('no bass snr', [35, 37, 130, 165].map(f => c.snr(f).toFixed(1)).join(' ')); assert.ok(c.snr(35) < 3 && c.snr(37) < 3 && c.snr(130) > 5);
 });
+test('tells steady timing from unsteady timing', () => {
+  const w = [0, .003, .006].map((j, i) => { const r = rng(20 + i), J = Array.from({ length: 200 }, () => (r() - .5) * 2 * j); return new Room({ noise: hum(13 + i), delayAt: t => .2 + 1e-4 * t + J[Math.floor(t / 3)] }).calibrate().wobble; });
+  console.log('wobble for shifts of 0, 3 and 6 ms:', w.map(v => v?.toFixed(2)).join(' ')); assert.ok(w[0] < .3 && w[1] > 1 && w[2] > 1);
+});
 test('finds its own volume and respects the limit', () => {
   for (const [gain, limit] of [[.5, .5], [.02, .5], [.004, .2]]) {
     const R = new Room({ gain, noise: hum(12) }), t = R.eng.tick.bind(R.eng); let mx = 0; R.eng.tick = x => { const y = t(x); mx = Math.max(mx, Math.abs(y)); return y; };
@@ -50,6 +54,16 @@ test('recovers after a sudden 9 ms jump without staying loud', () => {
   let t0 = 1e9; const R = new Room({ delay: .2, noise: hum(5), delayAt: t => t > t0 ? .209 : .2 }), c = R.calibrate(); t0 = R.i / 48000 + 25; R.eng.start(cancel(c)); const { e, d } = R.run(70);
   const w = (a, b) => bandDb(e.subarray(a * 48000, b * 48000), d.subarray(a * 48000, b * 48000), 48000, 33, 39);
   console.log('jump: before', w(12, 25).toFixed(1), 'during', w(25, 31).toFixed(1), 'after', w(52, 70).toFixed(1), trips(R)); assert.ok(w(25, 31) < 7 && w(52, 70) < -6);
+});
+test('follows 17 ms of slow creep with a helper tone, using one that was heard', () => { // 30 minutes of the drift seen on a real speaker, squeezed into 10
+  const run = helper => {
+    const R = new Room({ delay: .679, delayAt: t => .679 - 27.6e-6 * t, gain: .3, noise: hum(15) }), { c, level } = R.autoCalibrate(.41), snr = c.snr;
+    const pilot = pickPilot({ ...c, snr: f => f === 42.5 ? 1 : snr(f) }, [35.24, 37.07], level, .41); assert.ok(pilot && pilot.f !== 42.5);
+    const cfg = cancel(c, { level: .41, pilot: helper ? pilot : undefined }); R.eng.start(cfg); R.run(10); R.eng.stop(); R.run(1); R.eng.start(cfg); // stop and start again
+    const { e, d } = R.run(600), g = bandDb(tail(e, 30), tail(d, 30), 48000, 33, 39);
+    console.log(`helper ${helper ? pilot.f + ' Hz' : 'none'}: ${g.toFixed(1)} dB, followed ${(R.eng.dtau * 1e3).toFixed(1)} ms`, trips(R), R.eng.mode); return { g, n: trips(R).length };
+  };
+  const a = run(true), b = run(false); assert.ok(a.g < -10 && a.n === 0); assert.ok(b.g > a.g + 6 || b.n > 0);
 });
 test('goes quiet when the boiler stops', () => {
   let t0 = 1e9; const R = new Room({ delay: .2, noise: hum(6, t => t > t0 ? 0 : 1) }), c = R.calibrate(); t0 = R.i / 48000 + 20; R.eng.start(cancel(c, { pilot: undefined })); R.run(30);

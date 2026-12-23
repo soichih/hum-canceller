@@ -84,13 +84,19 @@ export function burstResponse(x, r, fd, plan) { // x: mic, r: what was played, a
   const ref = B.map(c => fitTones(r, c.i + skip, len(c), [c.f], fd)[0]), Z = B.map((c, j) => over(fitAt(c.i + D + skip, len(c), c.f), ref[j])); // delay D already taken out
   const level = k => Math.hypot(...ref[by[k][0]]), by = T.map((_, k) => B.map((c, j) => j).filter(j => B[j].k === k)), noise = T.map((f, k) => silent(f, len(B[by[k][0]])) / level(k)), ok = by.map((J, k) => J.reduce((s, j) => s + Math.hypot(...Z[j]), 0) / J.length > 3 * noise[k]);
   // Steady drift: the clock slope that makes repeats of each tone agree.
-  const tEnd = B.at(-1).i / fd, use = by.map((J, k) => k).filter(k => ok[k]); let slope = 0;
+  const tEnd = B.at(-1).i / fd, use = by.map((J, k) => k).filter(k => ok[k]); let slope = 0, wobble = null;
   if (use.length > 2) {
     let best = -1; for (let q = -1200; q <= 1200; q += 5) {
       let s = 0; for (const k of use) { let a = 0, b = 0, m = 0; for (const j of by[k]) { const z = turn(Z[j], TAU * T[k] * q * 1e-6 * (B[j].i / fd - tEnd)); a += z[0]; b += z[1]; m += Math.hypot(...z); } s += Math.hypot(a, b) / m; }
       if (s > best + 1e-9) best = s, slope = q * 1e-6;
     }
     B.forEach((c, j) => { Z[j] = turn(Z[j], TAU * c.f * slope * (c.i / fd - tEnd)); });
+    // Wobble: how far repeats of a tone still disagree, in ms. Only tones clear enough to time well count.
+    let ss = 0, dof = 0; for (const k of use) {
+      const m = by[k].reduce((s, j) => [s[0] + Z[j][0], s[1] + Z[j][1]], [0, 0]), w = TAU * T[k] / 1000; if (by[k].length < 2 || noise[k] * by[k].length / Math.hypot(...m) / w > 0.4) continue;
+      for (const j of by[k]) { const z = over(Z[j], m); ss += (Math.atan2(z[1], z[0]) / w) ** 2; } dof += by[k].length - 1;
+    }
+    if (dof >= 4) wobble = Math.sqrt(ss / dof);
     // Small jumps between rounds: line each earlier round up with the last one.
     const R = B.at(-1).r; for (let r0 = 0; r0 < R; r0++) {
       let bs = -1e9, sh = 0; for (let q = -12; q <= 12; q += 0.1) { let s = 0; for (const k of use) { const [a, b] = [r0, R].map(v => Z[by[k].find(j => B[j].r === v)]), z = turn(a, TAU * T[k] * q / 1000); s += (z[0] * b[0] + z[1] * b[1]) / (Math.hypot(...a) * Math.hypot(...b)); } if (s > bs) bs = s, sh = q / 1000; }
@@ -108,7 +114,13 @@ export function burstResponse(x, r, fd, plan) { // x: mic, r: what was played, a
   const snr = f => { if (f < T[0] - 1) return 0; const [k, u] = mix(f); return u < 0.1 ? q[k - 1] : u > 0.9 ? q[k] : Math.min(q[k - 1], q[k]); };
   // Overtones: a small speaker pushed too low makes sound at 2 or 3 times the note instead of the note.
   const buzz = T.map((f, k) => f > 55 ? 0 : Math.max(...[2, 3].map(h => { const a = median(by[k].map(j => Math.hypot(...fitAt(B[j].i + D + skip, len(B[j]), h * f, [f])))) / level(k); return a > 5 * silent(h * f, len(B[by[k][0]])) / level(k) ? a / Math.hypot(...S[k]) : 0; })));
-  return { delay, at, snr, buzz, drift: slope * plan.end, curve: T.map((f, k) => [f, Math.hypot(...S[k]), q[k]]) };
+  return { delay, at, snr, buzz, wobble, drift: slope * plan.end, curve: T.map((f, k) => [f, Math.hypot(...S[k]), q[k]]) };
+}
+// The faint helper tone that tracks the speaker delay while canceling: the clearest one that is not close to the hum.
+export function pickPilot(c, tones, level, limit) {
+  const ok = [42.5, 47, 52, 65].filter(p => c.snr(p) > HEARD && tones.every(t => Math.abs(t - p) > 3)).sort((a, b) => c.snr(b) - c.snr(a));
+  if (!ok.length) return; const f = ok[0], want = level * Math.min(1, 6 / c.snr(f));
+  return { f, S: c.at(f), level: Math.min(limit * 0.25, Math.max(limit * 0.04, want)) };
 }
 export function lockin(x, r, f, fd) { // complex mic/speaker ratio at f over a Hann window
   let a = 0, b = 0, c = 0, d = 0; const n = x.length;

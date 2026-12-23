@@ -75,6 +75,7 @@ export class Engine {
     this.L = Math.round((c.window ?? 0.7) * this.fd); this.beta = c.beta ?? 0.3;
     this.pilot = c.pilot ? mk(c.pilot.f, c.pilot.S, true) : null;
     if (this.pilot) this.pilot.W = [c.pilot.level, 0], this.pilot.T = [c.pilot.level, 0];
+    this._o = null; this.P = null; // forget the last run's oscillators
     this.dtau = 0; this.pilotOk = false; this.active = c.active ?? true; this.n0 = this.n;
     this.guard = { state: 'listen', until: this.n + Math.round(3 * this.fd), base: null, bad: 0, trips: 0 };
     this.lost = 0;
@@ -151,7 +152,8 @@ export class Engine {
     const K = this.tones.length;
     // Pilot: tells us how the speaker delay has moved since calibration.
     if (this.pilot) {
-      const P = cdiv(Ef[K], cmul(this.pilot.W, this.pilot.S)), p = Math.atan2(P[1], P[0]), mag = Math.hypot(P[0], P[1]);
+      // Averaged over a second or two before reading its phase, so a faint pilot still gives a steady answer.
+      const P1 = cdiv(Ef[K], cmul(this.pilot.W, this.pilot.S)), P = this.P = this.P ? [0, 1].map(c => this.P[c] + 0.04 * (P1[c] - this.P[c])) : P1, p = Math.atan2(P[1], P[0]), mag = Math.hypot(P[0], P[1]);
       if (mag > 0.4 && mag < 2.5) {
         let dt = -p / (TAU * this.pilot.f); const per = 1 / this.pilot.f;
         dt -= per * Math.round((dt - this.dtau) / per);

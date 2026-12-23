@@ -13,7 +13,7 @@ Open it in Chrome on Android, over HTTPS. Work down the page:
 1. **Listen**: shows the low spectrum and the steady tones it finds. It can also save a low-frequency recording.
 2. **Set the volume limit**: check that the speaker plays 37 Hz cleanly. This is a ceiling: the app picks its own volume below it.
 3. **Measure the speaker**: 13 tones, switched on and off three times, teach it the speaker's delay and its response at each frequency. It starts quietly and raises its own volume until the low tones are clear. The higher tones pin down the timing. The low ones are measured one by one.
-4. **Check the timing**: watches whether the delay stays steady for 10 minutes. This matters most with Bluetooth.
+4. **Long timing test** (optional): measuring already checks that the delay is steady. This looks for rarer jumps over 2 or 10 minutes, mostly a Bluetooth problem.
 5. **Cancel the hum**: then use "Compare on and off" to see whether it really helps.
 
 ## How it works

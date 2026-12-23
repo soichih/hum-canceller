@@ -1,4 +1,4 @@
-import { spectrum, peaks, burstPlan, probePlan, nextLevel, START, burstResponse, HEARD, lockin, wav } from './analysis.js';
+import { spectrum, peaks, burstPlan, probePlan, nextLevel, pickPilot, START, burstResponse, HEARD, lockin, wav } from './analysis.js';
 const $ = i => document.getElementById(i), TAU = 2 * Math.PI, css = n => getComputedStyle(document.documentElement).getPropertyValue(n);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 let ctx, node, stream, src, fd = 1000, mode = 'idle', cal = null, job = null, rec = null, lock = null, found = [];
@@ -87,6 +87,7 @@ document.querySelectorAll('[data-tone]').forEach(b => b.onclick = () => { job = 
 // ---------- measure ----------
 // Quick probes first, louder each time until the low tones are clear, then the full measurement at that level.
 $('cal').onclick = () => { cal = null; $('resp').hidden = true; measure(Math.min(START, level()), probePlan(), true); };
+let calLv = 0;
 function measure(lv, plan, probe) {
   const x = [], r = []; let n0 = -1; const pct = Math.max(1, Math.round(lv * 100)) + '%';
   say('calO', probe ? `Finding the right volume: trying ${pct}. Please stay quiet.` : `Measuring at ${pct}. Please stay quiet.`);
@@ -101,8 +102,9 @@ function measure(lv, plan, probe) {
       const why = low ? 'The phone can hear this speaker at 35 to 37 Hz, so canceling is worth a try.'
         : !some ? 'The phone could not pick out any of the tones. If you heard them, move the speaker closer, or raise the limit or the volume on the speaker a little. If that changes nothing, the phone may be filtering the sound out, or the Bluetooth delay may be jumping around: try a cable.'
         : 'The phone hears this speaker, but not low enough. ' + (buzz ? 'At low notes it mostly makes overtones, which is the buzz you hear. A louder setting will not fix that. A subwoofer would.' : `It was tested at ${pct}${lv > level() * .98 ? ', your limit' : ''}. Move it closer, raise the limit a little, or use a subwoofer.`);
-      say('calO', `${some ? `Volume chosen: ${pct}\nDelay: about ${Math.round(c.delay * 1000)} ms${Math.abs(c.drift) > .002 ? `, drifting ${Math.abs(c.drift * 1000).toFixed(0)} ms over the test` : ''}\n${[35, 37, 42.5, 52, 75, 130].map(f => `${f} Hz: ${q(f)}`).join('\n')}\n` : ''}${why}`, low ? 'good' : 'bad');
-      if (some) drawResp(c); ui();
+      const timing = c.wobble === null ? 'Timing: too faint to judge' : `Timing: ${c.wobble < 1 ? 'steady' : 'too unsteady for good canceling, try a cable'} (wobbles ${c.wobble.toFixed(1)} ms${Math.abs(c.drift) > .002 ? `, drifts ${Math.abs(c.drift * 1000).toFixed(0)} ms over the test, which the app follows` : ''})`;
+      say('calO', `${some ? `Volume chosen: ${pct}\nDelay: about ${Math.round(c.delay * 1000)} ms\n${timing}\n${[35, 37, 42.5, 52, 75, 130].map(f => `${f} Hz: ${q(f)}`).join('\n')}\n` : ''}${why}`, low && !(c.wobble >= 1) ? 'good' : 'bad');
+      calLv = lv; if (some) drawResp(c); ui();
     },
   };
   send({ type: 'start', cfg: { mode: 'bursts', plan, level: lv } }); ui();
@@ -149,21 +151,21 @@ function drawDrift(p, total) {
 
 // ---------- cancel ----------
 $('fill').onclick = () => { if (!found.length) return say('canO', 'No steady tone between 30 and 45 Hz right now. Wait until the hum is on.', 'bad'); $('t0').value = found[0].f.toFixed(1); $('t1').value = found[1] ? found[1].f.toFixed(1) : ''; say('canO', ''); };
-let ab = false, abLog = null;
+let ab = false, abLog = null, noPilot = false;
 $('can').onclick = () => {
   const f = ['t0', 't1'].map(i => parseFloat($(i).value)).filter(v => v >= 25 && v <= 90); say('abO', '');
   if (!f.length) return say('canO', 'Enter at least one tone between 25 and 90 Hz.', 'bad');
   if (f.length > 1 && Math.abs(f[0] - f[1]) < 1) return say('canO', 'The two tones must be at least 1 Hz apart.', 'bad');
   const w = f.filter(v => cal.snr(v) < HEARD); if (w.length) return say('canO', `The phone can't hear your speaker well enough at ${w.join(' and ')} Hz, so canceling there could make it louder.`, 'bad');
-  const pf = [42.5, 47, 52].find(p => f.every(v => Math.abs(v - p) > 3)), pilot = cal.snr(pf) > 5 ? { f: pf, S: cal.at(pf), level: level() * .08 } : undefined;
-  trip = ''; job = { label: 'Canceling' }; send({ type: 'active', on: true }); send({ type: 'start', cfg: { mode: 'cancel', level: level(), delay: cal.delay, tones: f.map(v => ({ f: v, S: cal.at(v) })), pilot } });
+  const pilot = pickPilot(cal, f, calLv, level());
+  noPilot = !pilot; trip = ''; job = { label: 'Canceling' }; send({ type: 'active', on: true }); send({ type: 'start', cfg: { mode: 'cancel', level: level(), delay: cal.delay, tones: f.map(v => ({ f: v, S: cal.at(v) })), pilot } });
   // The engine's cancel start turns itself on; pausing is only for comparisons.
 };
 function onCancel(m) {
   abLog?.push(m);
   if (mode !== 'cancel') return;
   const st = { listen: 'Listening first', on: 'Canceling', paused: 'Paused for comparison', stopped: 'Stopped' }[m.state];
-  say('canO', `${st}\nTones: ${m.tones.map(t => t.f.toFixed(2) + ' Hz').join(', ')}${m.pilotOk ? `\nDelay moved ${(m.dtau * 1000).toFixed(1)} ms since measuring` : ''}${m.limited ? '\nAt the volume limit, so it can only cancel part of the hum.' : ''}${trip && Date.now() - tripAt < 15000 ? '\n' + trip : ''}`);
+  say('canO', `${st}\nTones: ${m.tones.map(t => t.f.toFixed(2) + ' Hz').join(', ')}${m.pilotOk ? `\nDelay moved ${(m.dtau * 1000).toFixed(1)} ms since measuring` : noPilot ? '\nNo helper tone was heard, so it cannot follow delay changes. It may stop working after a while: measure again if it does.' : ''}${m.limited ? '\nAt the volume limit, so it can only cancel part of the hum.' : ''}${trip && Date.now() - tripAt < 15000 ? '\n' + trip : ''}`);
 }
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
 $('ab').onclick = async () => {

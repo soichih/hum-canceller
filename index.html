@@ -40,9 +40,9 @@ button{cursor:pointer;font-weight:600}button.go{background:var(--calm);border-co
 <p>Starts quietly and turns itself up until your phone can hear the low tones. Then it plays 13 tones on and off, three times over. It takes 2 to 3 minutes. Stay quiet and leave the phone where it will be at night. Do this again whenever you move something, change the volume or reconnect Bluetooth.</p>
 <button class="go" id="cal" disabled>Measure speaker</button><canvas id="resp" role="img" aria-label="Speaker strength by frequency" hidden></canvas><div class="out" id="calO"></div></section>
 
-<section><h2>Check the timing</h2>
-<p>Plays one steady tone and watches how much the speaker's delay wanders. Canceling 37 Hz needs it steady to about 2 ms.</p>
-<div class="row"><select id="drF" aria-label="Test tone"><option value="42.5">42.5 Hz tone</option><option value="50">50 Hz tone</option><option value="60">60 Hz tone</option></select><select id="drT" aria-label="Test length"><option value="2">2 minutes</option><option value="10" selected>10 minutes</option></select><button class="go" id="dr" disabled>Start timing test</button></div>
+<section><h2>Long timing test (optional)</h2>
+<p>Measuring the speaker already checks the timing for about 2 minutes. If canceling keeps cutting out, use this to look for rarer jumps in the delay. It plays one steady tone. Canceling 37 Hz needs the delay steady to about 2 ms.</p>
+<div class="row"><select id="drF" aria-label="Test tone"><option value="42.5">42.5 Hz tone</option><option value="50">50 Hz tone</option><option value="60">60 Hz tone</option></select><select id="drT" aria-label="Test length"><option value="2" selected>2 minutes</option><option value="10">10 minutes</option></select><button class="go" id="dr" disabled>Start timing test</button></div>
 <canvas id="drift" role="img" aria-label="Delay change over time" hidden></canvas><div class="out" id="drO"></div></section>
 
 <section><h2>Cancel the hum</h2>

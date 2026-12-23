@@ -14,12 +14,13 @@ This repo is public: never add names, addresses, places or recordings.
 ## Speaker measurement
 - Tones switched on and off replaced the sweep. All tones share one delay and drift; strength and phase are measured per tone, because speaker and room timing differ by frequency.
 - Simulated with a weak speaker, error at 35-37 Hz is about 15%, against 26% for the sweep. It also survives steady delay drift, which broke the sweep.
+- The measurement also reports timing wobble, so the separate timing test is optional.
 - Volume is found by quick probes, and never goes above the user's limit.
 - No microphone template: the mic's response is in both the hum and the speaker measurement, so it cancels out.
-- First try on a real phone, with the old sweep: no tone was picked up although the speaker was audible. Cause not known yet.
+- On a real phone and Bluetooth speaker: the old sweep heard nothing. The on/off tones worked at 18% volume: 35, 37, 52, 75 and 130 Hz clear, 42.5 Hz not heard, delay about 679 ms, drifting a steady -9 ppm (3.5 ms in 6 minutes). So the helper tone must be chosen from what was heard.
 
 ## Status
-- `npm test` passes (12 tests). The page was also run in headless Chromium with a simulated room.
+- `npm test` passes (14 tests). The page was also run in headless Chromium with a simulated room.
 - Published at https://soichih.github.io/hum-canceller/ (Pages, `main`, root).
 - Canceling has not been tried in a real room.
 
