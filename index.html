@@ -14,43 +14,39 @@ canvas{width:100%;height:190px;display:block}
 button,select,input[type=number]{font:inherit;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--up);color:var(--ink);padding:0 16px}
 button{cursor:pointer;font-weight:600}button.go{background:var(--calm);border-color:var(--calm);color:#10201c}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--calm);outline-offset:2px}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}input[type=number]{width:104px}input[type=range]{width:100%;height:44px;accent-color:var(--calm)}
+summary{cursor:pointer;font-weight:600;font-size:18px;min-height:44px}h3{font-size:17px;margin:20px 0 4px}[hidden]{display:none!important}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}input[type=number]{width:104px}input[type=range]{width:100%;height:44px;accent-color:var(--calm)}
 .out{background:var(--up);border-radius:12px;padding:12px 14px;margin-top:12px;white-space:pre-line}.out:empty{display:none}.bad{color:var(--hum)}.good{color:var(--calm)}
 .big{font-size:40px;font-weight:700;line-height:1.1}
 #bar{position:fixed;inset:auto 0 0 0;background:var(--up);border-top:1px solid var(--line);padding:10px 18px calc(10px + env(safe-area-inset-bottom,0px));display:none;gap:12px;align-items:center;justify-content:space-between;z-index:2}#bar.on{display:flex}#bar button{background:var(--hum);border-color:var(--hum);color:#2a100a;min-width:110px}
 #night{position:fixed;inset:0;background:#000;color:#4a4a4a;display:none;place-items:center;text-align:center;z-index:9}#night.on{display:grid}
 </style></head><body>
 <header><h1>Hum canceller</h1>
-<p class="dim">An experiment. Your phone listens near your pillow, learns how your speaker sounds there, then plays the opposite of a steady low hum. Sound is processed on this phone and never uploaded.</p></header>
+<p class="dim">An experiment. Your phone listens near your pillow, finds the steady low hum, then plays the opposite and keeps adjusting to make it quieter. Sound is processed on this phone and never uploaded.</p></header>
 <main>
-<section><h2>Listen</h2>
-<p>Put the phone near your pillow, not under it. Allow the microphone.</p>
-<div class="row"><button class="go" id="mic">Start microphone</button><select id="dev" aria-label="Microphone" hidden></select></div>
-<canvas id="spec" role="img" aria-label="Live sound level from 20 to 120 hertz"></canvas>
-<div class="out" id="heard"></div>
+<section><p>Put the phone near your pillow, not under it, with the speaker close by. The hum must be on.</p>
+<div class="row"><button class="go" id="go">Start</button><button id="ab" disabled>Compare on and off</button><button id="dark" disabled>Dark screen</button></div>
+<div class="out" id="canO"></div><div class="out" id="abO"></div>
+<label for="lvl">Never louder than: <b id="lvlT">30%</b></label><input type="range" id="lvl" min="2" max="50" value="30">
+<p class="dim">You will hear a few low test sounds in the first half minute, then it keeps adjusting. If anything buzzes or rattles, stop and lower the limit. It goes quiet by itself if the hum stops or gets louder. Watch it work for a while before you rely on it overnight, and keep the phone plugged in and uncovered.</p></section>
+
+<section><h2>What the phone hears</h2>
+<div class="row"><button id="mic">Just listen</button><select id="dev" aria-label="Microphone" hidden></select></div>
+<div id="listen" hidden><canvas id="spec" role="img" aria-label="Live sound level from 20 to 120 hertz"></canvas><div class="out" id="heard"></div></div>
 <div class="row"><button id="rec" disabled>Record</button><span id="recT" class="dim">Records the low sounds only, for later study.</span></div></section>
 
-<section><h2>Set the volume limit</h2>
-<p>The app picks its own volume when it measures, but never goes above this limit. This is the loudest the app will ever play, on top of your phone and speaker volume. If anything buzzes or rattles, turn it down.</p>
-<label for="lvl">Never louder than: <b id="lvlT">30%</b></label><input type="range" id="lvl" min="2" max="50" value="30">
+<section><details><summary>Speaker checks (optional)</summary>
+<p>You don't need these to cancel the hum. They help find out why it isn't working. Tap Just listen first.</p>
+<h3>Play a tone</h3>
+<p>You want a deep, smooth hum. Very low tones are faint even when they are working. These play at your volume limit.</p>
 <div class="row"><button data-tone="37" disabled>Play 37 Hz</button><button data-tone="50" disabled>Play 50 Hz</button><button data-tone="75" disabled>Play 75 Hz</button></div>
-<p class="dim">You want a deep, smooth hum. Very low tones are faint even when they are working.</p></section>
-
-<section><h2>Measure the speaker</h2>
-<p>Starts quietly and turns itself up until your phone can hear the low tones. Then it plays 13 tones on and off, three times over. It takes 2 to 3 minutes. Stay quiet and leave the phone where it will be at night. Do this again whenever you move something, change the volume or reconnect Bluetooth.</p>
-<button class="go" id="cal" disabled>Measure speaker</button><canvas id="resp" role="img" aria-label="Speaker strength by frequency" hidden></canvas><div class="out" id="calO"></div></section>
-
-<section><h2>Long timing test (optional)</h2>
-<p>Measuring the speaker already checks the timing for about 2 minutes. If canceling keeps cutting out, use this to look for rarer jumps in the delay. It plays one steady tone. Canceling 37 Hz needs the delay steady to about 2 ms.</p>
-<div class="row"><select id="drF" aria-label="Test tone"><option value="42.5">42.5 Hz tone</option><option value="50">50 Hz tone</option><option value="60">60 Hz tone</option></select><select id="drT" aria-label="Test length"><option value="2" selected>2 minutes</option><option value="10">10 minutes</option></select><button class="go" id="dr" disabled>Start timing test</button></div>
-<canvas id="drift" role="img" aria-label="Delay change over time" hidden></canvas><div class="out" id="drO"></div></section>
-
-<section><h2>Cancel the hum</h2>
-<p>The hum must be on. These are the tones to cancel, in hertz. Leave a box empty if you need fewer.</p>
-<div class="row"><input type="number" id="t0" step="0.1" min="25" max="90" value="35.2" aria-label="Tone 1"><input type="number" id="t1" step="0.1" min="25" max="90" value="37.1" aria-label="Tone 2"><button id="fill" disabled>Use what it hears now</button></div>
-<div class="row"><button class="go" id="can" disabled>Start canceling</button><button id="ab" disabled>Compare on and off</button><button id="dark" disabled>Dark screen</button></div>
-<div class="out" id="canO"></div><div class="out" id="abO"></div>
-<p class="dim">It mutes itself if the hum gets louder. Don't rely on it overnight until you have watched it work through several cycles of the hum. Keep the phone plugged in and uncovered.</p></section>
+<h3>Measure the speaker</h3>
+<p>Plays 13 tones on and off, starting quietly, and shows which ones your phone can hear. It takes 2 to 3 minutes. Stay quiet.</p>
+<button id="cal" disabled>Measure speaker</button><canvas id="resp" role="img" aria-label="Speaker strength by frequency" hidden></canvas><div class="out" id="calO"></div>
+<h3>Long timing test</h3>
+<p>Plays one steady tone and watches the speaker's delay. A slow, straight slope is fine. Sudden jumps are not.</p>
+<div class="row"><select id="drF" aria-label="Test tone"><option value="42.5">42.5 Hz tone</option><option value="50">50 Hz tone</option><option value="60">60 Hz tone</option></select><select id="drT" aria-label="Test length"><option value="2" selected>2 minutes</option><option value="10">10 minutes</option></select><button id="dr" disabled>Start timing test</button></div>
+<canvas id="drift" role="img" aria-label="Delay change over time" hidden></canvas><div class="out" id="drO"></div>
+</details></section>
 </main>
 <div id="bar"><span id="barT"></span><button id="stop">Stop</button></div>
 <div id="night"><p>Still running<br>Tap to show the screen</p></div>

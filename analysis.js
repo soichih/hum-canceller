@@ -46,7 +46,7 @@ export function nextLevel(c, level, limit) {
   return { level: low > 2 * WANT ? Math.max(START / 2, level * 2 * WANT / low) : level, gain: g, again: false };
 }
 // Least squares: level and phase of several known frequencies at once, over n samples from i0. Phase is relative to i0.
-function fitTones(x, i0, n, fr, fd) {
+export function fitTones(x, i0, n, fr, fd) {
   const m = 2 * fr.length + 1, A = Array.from({ length: m }, () => new Float64Array(m + 1)), v = new Float64Array(m + 1);
   for (let i = 0; i < n; i++) {
     const w = 0.5 - 0.5 * Math.cos(TAU * (i + 0.5) / n);
@@ -115,12 +115,6 @@ export function burstResponse(x, r, fd, plan) { // x: mic, r: what was played, a
   // Overtones: a small speaker pushed too low makes sound at 2 or 3 times the note instead of the note.
   const buzz = T.map((f, k) => f > 55 ? 0 : Math.max(...[2, 3].map(h => { const a = median(by[k].map(j => Math.hypot(...fitAt(B[j].i + D + skip, len(B[j]), h * f, [f])))) / level(k); return a > 5 * silent(h * f, len(B[by[k][0]])) / level(k) ? a / Math.hypot(...S[k]) : 0; })));
   return { delay, at, snr, buzz, wobble, drift: slope * plan.end, curve: T.map((f, k) => [f, Math.hypot(...S[k]), q[k]]) };
-}
-// The faint helper tone that tracks the speaker delay while canceling: the clearest one that is not close to the hum.
-export function pickPilot(c, tones, level, limit) {
-  const ok = [42.5, 47, 52, 65].filter(p => c.snr(p) > HEARD && tones.every(t => Math.abs(t - p) > 3)).sort((a, b) => c.snr(b) - c.snr(a));
-  if (!ok.length) return; const f = ok[0], want = level * Math.min(1, 6 / c.snr(f));
-  return { f, S: c.at(f), level: Math.min(limit * 0.25, Math.max(limit * 0.04, want)) };
 }
 export function lockin(x, r, f, fd) { // complex mic/speaker ratio at f over a Hann window
   let a = 0, b = 0, c = 0, d = 0; const n = x.length;

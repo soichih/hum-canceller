@@ -11,6 +11,13 @@ This repo is public: never add names, addresses, places or recordings.
 - Timing error limit at 37 Hz: 1 ms gives -13 dB, 2 ms gives -7 dB, 4.5 ms gives no benefit, 10 ms makes it 5 dB louder.
 - This engine on that recording, simulated room, 200 ms delay: about -6 dB in the 33-40 Hz band.
 
+## Canceling (one button, learns as it goes)
+- Replaced measure-first canceling and its helper tone. No calibration, and the delay does not need to be known.
+- Loudness-only guessing (keep a change if it got quieter) was simulated first and fails once the hum's pitch wanders by 0.01 Hz: each guess takes about 3 s. Using the phase the microphone hears fixes that.
+- Only steady tones: with 0.7 s of delay, nothing else in the recording was predictable (33-37 Hz about -5 dB, 20-30 and 40-90 Hz none).
+- Simulated with the recording's background level: steady hum about -10 dB, pitch wandering 0.01 Hz about -7 dB with some 30 s stretches near 0, 100 ppm drift about -6 dB, thumps 25 times louder than the hum about -5 dB.
+- Tried and dropped: always fading over 3 s (limits it to -4 dB), a constant wiggle (costs 3 dB on a steady hum), weighting readings by broadband noise (worse).
+
 ## Speaker measurement
 - Tones switched on and off replaced the sweep. All tones share one delay and drift; strength and phase are measured per tone, because speaker and room timing differ by frequency.
 - Simulated with a weak speaker, error at 35-37 Hz is about 15%, against 26% for the sweep. It also survives steady delay drift, which broke the sweep.
@@ -20,10 +27,10 @@ This repo is public: never add names, addresses, places or recordings.
 - On a real phone and Bluetooth speaker: the old sweep heard nothing. The on/off tones worked at 18% volume: 35, 37, 52, 75 and 130 Hz clear, 42.5 Hz not heard, delay about 679 ms, drifting a steady -9 ppm (3.5 ms in 6 minutes). So the helper tone must be chosen from what was heard.
 
 ## Status
-- `npm test` passes (14 tests). The page was also run in headless Chromium with a simulated room.
+- `npm test` passes (17 tests). The page was also run in headless Chromium with a simulated room.
 - Published at https://soichih.github.io/hum-canceller/ (Pages, `main`, root).
 - Canceling has not been tried in a real room.
 
 ## Next
-1. On the phone: can the speaker play 37 Hz, and is its delay steady to about 2 ms over 10 minutes?
-2. If both hold, try canceling. If the web page is too limited (screen must stay on, mic processing, Bluetooth call mode), consider a native Android app.
+1. On the phone: Start, then Compare on and off. Does it get quieter in the real room?
+2. If the web page is too limited (screen must stay on, mic processing), consider a native Android app.

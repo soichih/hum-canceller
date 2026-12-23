@@ -8,20 +8,22 @@ No build step and no dependencies. Sound is processed on the phone and never upl
 
 ## Use it
 
-Open it in Chrome on Android, over HTTPS. Work down the page:
+Open it in Chrome on Android, over HTTPS, with the phone near your pillow and the speaker close by.
 
-1. **Listen**: shows the low spectrum and the steady tones it finds. It can also save a low-frequency recording.
-2. **Set the volume limit**: check that the speaker plays 37 Hz cleanly. This is a ceiling: the app picks its own volume below it.
-3. **Measure the speaker**: 13 tones, switched on and off three times, teach it the speaker's delay and its response at each frequency. It starts quietly and raises its own volume until the low tones are clear. The higher tones pin down the timing. The low ones are measured one by one.
-4. **Long timing test** (optional): measuring already checks that the delay is steady. This looks for rarer jumps over 2 or 10 minutes, mostly a Bluetooth problem.
-5. **Cancel the hum**: then use "Compare on and off" to see whether it really helps.
+1. While the hum is on, tap **Start**. It listens for about 8 seconds, plays a few low test sounds, then starts canceling.
+2. Tap **Compare on and off** to see whether it really helps.
+3. If it can't hear the speaker, **Speaker checks** can show which notes the speaker manages and whether its delay is steady.
+
+"Never louder than" is a hard ceiling. The app picks its own volume below it.
 
 ## How it works
 
-- `engine.js` runs in an AudioWorklet. It subtracts its own expected sound from the microphone to estimate the hum, fits each tone's level, phase and frequency, and plays the opposite, allowing for the speaker's delay.
-- A faint pilot tone tracks changes in the speaker delay while it runs.
-- It mutes and re-checks if the hum gets louder at the phone, and stops after six tries.
-- `analysis.js` has the spectrum, speaker measurement and timing maths. `app.js` is the screen.
+- `engine.js` runs in an AudioWorklet. It finds steady tones between 28 and 70 Hz that stand well clear of the background.
+- For each tone it plays short push-pull nudges, louder each time, until the microphone hears their effect. That gives the right volume and phase.
+- About every 3 seconds it updates three things together with a Kalman filter: the hum, how fast its phase is turning, and the speaker's effect. Slow Bluetooth clock drift and a wandering hum both show up as turning, so it aims at where the hum will be when the sound arrives.
+- When it is quiet it adjusts very little. When the hum creeps back it checks more.
+- It ignores readings spoiled by loud bumps. If the hum gets louder it goes quiet and learns again, and stops after six tries. If the hum stops, it goes quiet and waits.
+- `analysis.js` has the spectrum and the speaker measurement. `app.js` is the screen.
 
 ## Limits
 

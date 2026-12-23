@@ -1,7 +1,8 @@
-import { spectrum, peaks, burstPlan, probePlan, nextLevel, pickPilot, START, burstResponse, HEARD, lockin, wav } from './analysis.js';
+import { spectrum, peaks, burstPlan, probePlan, nextLevel, START, burstResponse, HEARD, lockin, wav } from './analysis.js';
 const $ = i => document.getElementById(i), TAU = 2 * Math.PI, css = n => getComputedStyle(document.documentElement).getPropertyValue(n);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
-let ctx, node, stream, src, fd = 1000, mode = 'idle', cal = null, job = null, rec = null, lock = null, found = [];
+let ctx, node, stream, src, fd = 1000, mode = 'idle', job = null, rec = null, lock = null, found = [];
+const supported = !!(navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode);
 const X = [], R = []; let last = 0; // recent decimated samples, for the live view
 const level = () => $('lvl').value / 100;
 const send = m => node.port.postMessage(m);
@@ -11,31 +12,32 @@ const say = (id, t, c = '') => { $(id).textContent = t; $(id).className = 'out '
 async function openMic(id) {
   stream?.getTracks().forEach(t => t.stop()); src?.disconnect();
   stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(id ? { deviceId: { exact: id } } : {}) } });
-  src = ctx.createMediaStreamSource(stream); src.connect(node); cal = null;
+  src = ctx.createMediaStreamSource(stream); src.connect(node);
   const t = stream.getAudioTracks()[0], s = t.getSettings?.() || {}, on = ['echoCancellation', 'noiseSuppression', 'autoGainControl'].filter(k => s[k]);
-  t.onended = () => { stopAll(); say('heard', 'The microphone was disconnected. Tap Start microphone again.', 'bad'); };
+  t.onended = () => { stopAll(); say('heard', 'The microphone was disconnected. Tap Start again.', 'bad'); stream = null; $('mic').hidden = false; $('mic').disabled = false; ui(); };
   const list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'), sel = $('dev');
   sel.replaceChildren(...list.map((d, i) => new Option(d.label || 'Microphone ' + (i + 1), d.deviceId, false, d.deviceId === s.deviceId))); sel.hidden = list.length < 2;
   note = /bluetooth|headset|hands.?free/i.test(t.label) ? "This is a Bluetooth microphone. Choose the phone's own microphone, or the speaker may lose its bass." : on.length ? 'This phone keeps some voice processing on, which can hide the hum: ' + on.join(', ') + '.' : '';
 }
 let note = '';
-$('mic').onclick = async () => {
-  $('mic').disabled = true;
+async function startMic() {
+  $('mic').disabled = $('go').disabled = true; let ok = false;
   try {
     if (!ctx) {
       ctx = new AudioContext({ latencyHint: 'playback' }); await ctx.audioWorklet.addModule('worklet.js');
       node = new AudioWorkletNode(ctx, 'hum', { outputChannelCount: [2] }); node.connect(ctx.destination); node.port.onmessage = e => onMsg(e.data);
       fd = ctx.sampleRate / Math.round(ctx.sampleRate / 1000);
-      navigator.mediaDevices.addEventListener?.('devicechange', () => { if (cal) { cal = null; if (mode !== 'idle') stopAll(); say('calO', 'An audio device connected or disconnected. Measure the speaker again.', 'bad'); ui(); } });
+      navigator.mediaDevices.addEventListener?.('devicechange', () => { if (mode !== 'idle') { stopAll(); say('canO', 'An audio device connected or disconnected, so it stopped. Check the speaker, then start again.', 'bad'); } });
     }
-    await ctx.resume(); await openMic($('dev').value); $('mic').textContent = 'Microphone on';
-    document.querySelectorAll('button').forEach(b => { if (!['mic', 'can', 'ab', 'dark'].includes(b.id)) b.disabled = false; });
+    await ctx.resume(); await openMic($('dev').value); ok = true;
+    $('mic').hidden = true; $('listen').hidden = false; $('rec').disabled = false;
   } catch (e) {
-    $('mic').disabled = false;
-    say('heard', e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in the site settings (the icon beside the address), then try again.' : e.name === 'NotFoundError' ? 'No microphone was found.' : 'Could not start: ' + e.message, 'bad');
+    stream = null; $('mic').disabled = false;
+    say('canO', e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in the site settings (the icon beside the address), then try again.' : e.name === 'NotFoundError' ? 'No microphone was found.' : 'Could not start: ' + e.message, 'bad');
   }
-  ui();
-};
+  ui(); return ok;
+}
+$('mic').onclick = startMic;
 $('dev').onchange = async () => { stopAll(); try { await openMic($('dev').value); } catch (e) { say('heard', 'Could not use that microphone: ' + e.message, 'bad'); } ui(); };
 
 // ---------- engine messages ----------
@@ -44,15 +46,16 @@ function onMsg(m) {
     X.push(m.x); R.push(m.r); if (X.length > 160) X.shift(), R.shift(); last = m.n;
     rec?.push(m.x); if (rec) { const s = Math.floor(rec.length * 100 / fd); $('recT').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} recorded`; if (s >= 1800) endRec(); }
     job?.data?.(m); if (++tickN % 5 === 0) draw();
-  } else if (m.type === 'mode') { mode = m.mode; job?.mode?.(m); if (mode === 'idle') { job = null; } ui(); }
-  else if (m.type === 'cancel') onCancel(m);
-  else if (m.type === 'trip') { trip = m.trips >= 6 ? 'Stopped: the hum kept getting louder. Measure the speaker again.' : m.why === 'jump' ? 'The speaker delay jumped. Muted, checking again.' : 'It got louder at the phone. Muted, checking again.'; tripAt = Date.now(); }
+  } else if (m.type === 'mode') { mode = m.mode; job?.mode?.(m); if (mode === 'idle') { job = null; if (ended) say('canO', ended, 'bad'); else if (wasAuto) say('canO', 'Stopped.'); wasAuto = false; } ui(); }
+  else if (m.type === 'auto') onAuto(m);
+  else if (m.type === 'weak') ended = `Your phone could not hear the speaker at ${m.f.map(f => f.toFixed(1)).join(' or ')} Hz, even at the volume limit. Move the speaker closer or raise the limit a little. A small speaker may not be able to play this low.`;
+  else if (m.type === 'trip') { if (m.trips >= 6) ended = 'It stopped itself because the hum kept getting louder. Try moving the speaker or phone, or use a cable instead of Bluetooth.'; else trip = 'It got louder, so it went quiet and is learning again.'; tripAt = Date.now(); }
 }
-let tickN = 0, trip = '', tripAt = 0;
+let tickN = 0, trip = '', tripAt = 0, ended = '', wasAuto = false;
 function ui() {
-  const run = mode !== 'idle' || !!job; $('bar').classList.toggle('on', run); $('barT').textContent = { tone: job?.label || 'Playing a tone', bursts: 'Measuring', cancel: 'Canceling' }[mode] || 'Working';
+  const run = mode !== 'idle' || !!job; $('bar').classList.toggle('on', run); $('barT').textContent = { tone: job?.label || 'Playing a tone', bursts: 'Measuring', auto: 'Canceling the hum' }[mode] || 'Working';
   const ready = !!stream && !run; for (const b of ['cal', 'dr']) $(b).disabled = !ready; document.querySelectorAll('[data-tone]').forEach(b => b.disabled = !ready);
-  $('can').disabled = !ready || !cal; $('ab').disabled = mode !== 'cancel' || ab; $('dark').disabled = mode !== 'cancel'; $('lvl').disabled = run; $('dev').disabled = run;
+  $('go').disabled = run || !supported; $('go').hidden = mode === 'auto'; $('ab').disabled = mode !== 'auto' || ab || !locked; $('dark').disabled = mode !== 'auto'; $('lvl').disabled = run; $('dev').disabled = run;
   if (run) navigator.wakeLock?.request('screen').then(l => { if (mode === 'idle' && !job) l.release(); else { lock?.release(); lock = l; } }).catch(() => {}); else { lock?.release(); lock = null; $('night').classList.remove('on'); }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx) { ctx.resume(); ui(); } });
@@ -68,7 +71,7 @@ function draw() {
   let mx = 1e-7; for (let f = 25; f < hi; f += sp.df) mx = Math.max(mx, sp.a[Math.round(f / sp.df)]);
   const y = v => base - Math.max(0, 1 + Math.log10(v / mx + 1e-9) / 2.2) * (base - top);
   g.textAlign = 'center'; for (const f of [40, 60, 80, 100]) g.fillText(f + ' Hz', px(f), h - 5);
-  g.beginPath(); g.moveTo(0, base); for (let i = Math.ceil(lo / sp.df); i * sp.df <= hi; i++) g.lineTo(px(i * sp.df), y(sp.a[i])); g.lineTo(w, base); g.closePath(); g.fillStyle = css(mode === 'cancel' ? '--calm' : '--hum'); g.fill();
+  g.beginPath(); g.moveTo(0, base); for (let i = Math.ceil(lo / sp.df); i * sp.df <= hi; i++) g.lineTo(px(i * sp.df), y(sp.a[i])); g.lineTo(w, base); g.closePath(); g.fillStyle = css(mode === 'auto' ? '--calm' : '--hum'); g.fill();
   if (mode !== 'idle') return;
   if (X.length < 60) return say('heard', 'Listening. Give it a few seconds.');
   found = peaks(sp, 30, 45); g.fillStyle = css('--ink'); found.forEach((p, i) => g.fillText(p.f.toFixed(1), px(p.f) + (found.length > 1 ? (i ? 16 : -16) : 0), Math.max(14, y(p.a) - 8)));
@@ -81,13 +84,12 @@ $('rec').onclick = () => { if (rec) endRec(); else { rec = []; $('rec').textCont
 
 // ---------- volume and tones ----------
 $('lvl').value = store.get('level') || 30; const showL = () => $('lvlT').textContent = $('lvl').value + '%'; showL();
-$('lvl').oninput = () => { showL(); store.set('level', $('lvl').value); if (cal) { cal = null; say('calO', 'The volume limit changed. Measure the speaker again.'); ui(); } };
+$('lvl').oninput = () => { showL(); store.set('level', $('lvl').value); };
 document.querySelectorAll('[data-tone]').forEach(b => b.onclick = () => { job = { label: `Playing ${b.dataset.tone} Hz` }; send({ type: 'start', cfg: { mode: 'tone', f: +b.dataset.tone, level: level() } }); });
 
 // ---------- measure ----------
 // Quick probes first, louder each time until the low tones are clear, then the full measurement at that level.
-$('cal').onclick = () => { cal = null; $('resp').hidden = true; measure(Math.min(START, level()), probePlan(), true); };
-let calLv = 0;
+$('cal').onclick = () => { $('resp').hidden = true; measure(Math.min(START, level()), probePlan(), true); };
 function measure(lv, plan, probe) {
   const x = [], r = []; let n0 = -1; const pct = Math.max(1, Math.round(lv * 100)) + '%';
   say('calO', probe ? `Finding the right volume: trying ${pct}. Please stay quiet.` : `Measuring at ${pct}. Please stay quiet.`);
@@ -98,13 +100,12 @@ function measure(lv, plan, probe) {
       if (x.length < (plan.end - 0.5) * fd) return say('calO', 'Measurement stopped early.');
       if (probe) { const z = nextLevel(burstResponse(x, r, fd, plan), lv, level()); setTimeout(() => measure(z.level, z.again ? probePlan() : burstPlan({ gain: z.gain }), z.again)); return; }
       const c = burstResponse(x, r, fd, plan), q = f => { const a = c.snr(f); return a > 6 ? 'clear' : a > HEARD ? 'weak' : 'not heard'; }, some = c.curve.some(p => p[2] > HEARD), low = Math.min(c.snr(35), c.snr(37)) > HEARD, buzz = c.buzz.some(b => b > 1.5);
-      cal = c.curve.some(p => p[0] < 90 && p[2] > HEARD) ? c : null;
-      const why = low ? 'The phone can hear this speaker at 35 to 37 Hz, so canceling is worth a try.'
+      const why = low ? 'The phone can hear this speaker at 35 to 37 Hz, so canceling should work.'
         : !some ? 'The phone could not pick out any of the tones. If you heard them, move the speaker closer, or raise the limit or the volume on the speaker a little. If that changes nothing, the phone may be filtering the sound out, or the Bluetooth delay may be jumping around: try a cable.'
         : 'The phone hears this speaker, but not low enough. ' + (buzz ? 'At low notes it mostly makes overtones, which is the buzz you hear. A louder setting will not fix that. A subwoofer would.' : `It was tested at ${pct}${lv > level() * .98 ? ', your limit' : ''}. Move it closer, raise the limit a little, or use a subwoofer.`);
       const timing = c.wobble === null ? 'Timing: too faint to judge' : `Timing: ${c.wobble < 1 ? 'steady' : 'too unsteady for good canceling, try a cable'} (wobbles ${c.wobble.toFixed(1)} ms${Math.abs(c.drift) > .002 ? `, drifts ${Math.abs(c.drift * 1000).toFixed(0)} ms over the test, which the app follows` : ''})`;
       say('calO', `${some ? `Volume chosen: ${pct}\nDelay: about ${Math.round(c.delay * 1000)} ms\n${timing}\n${[35, 37, 42.5, 52, 75, 130].map(f => `${f} Hz: ${q(f)}`).join('\n')}\n` : ''}${why}`, low && !(c.wobble >= 1) ? 'good' : 'bad');
-      calLv = lv; if (some) drawResp(c); ui();
+      if (some) drawResp(c); ui();
     },
   };
   send({ type: 'start', cfg: { mode: 'bursts', plan, level: lv } }); ui();
@@ -150,33 +151,30 @@ function drawDrift(p, total) {
 }
 
 // ---------- cancel ----------
-$('fill').onclick = () => { if (!found.length) return say('canO', 'No steady tone between 30 and 45 Hz right now. Wait until the hum is on.', 'bad'); $('t0').value = found[0].f.toFixed(1); $('t1').value = found[1] ? found[1].f.toFixed(1) : ''; say('canO', ''); };
-let ab = false, abLog = null, noPilot = false;
-$('can').onclick = () => {
-  const f = ['t0', 't1'].map(i => parseFloat($(i).value)).filter(v => v >= 25 && v <= 90); say('abO', '');
-  if (!f.length) return say('canO', 'Enter at least one tone between 25 and 90 Hz.', 'bad');
-  if (f.length > 1 && Math.abs(f[0] - f[1]) < 1) return say('canO', 'The two tones must be at least 1 Hz apart.', 'bad');
-  const w = f.filter(v => cal.snr(v) < HEARD); if (w.length) return say('canO', `The phone can't hear your speaker well enough at ${w.join(' and ')} Hz, so canceling there could make it louder.`, 'bad');
-  const pilot = pickPilot(cal, f, calLv, level());
-  noPilot = !pilot; trip = ''; job = { label: 'Canceling' }; send({ type: 'active', on: true }); send({ type: 'start', cfg: { mode: 'cancel', level: level(), delay: cal.delay, tones: f.map(v => ({ f: v, S: cal.at(v) })), pilot } });
-  // The engine's cancel start turns itself on; pausing is only for comparisons.
+let ab = false, abLog = null, locked = false, startedAt = 0;
+$('go').onclick = async () => {
+  if (!stream && !await startMic()) return;
+  ended = trip = ''; locked = false; wasAuto = true; startedAt = Date.now(); say('abO', ''); say('canO', 'Listening for the hum. The speaker is silent.');
+  job = { label: 'Canceling the hum' }; send({ type: 'start', cfg: { mode: 'auto', level: level() } }); ui();
 };
-function onCancel(m) {
-  abLog?.push(m);
-  if (mode !== 'cancel') return;
-  const st = { listen: 'Listening first', on: 'Canceling', paused: 'Paused for comparison', stopped: 'Stopped' }[m.state];
-  say('canO', `${st}\nTones: ${m.tones.map(t => t.f.toFixed(2) + ' Hz').join(', ')}${m.pilotOk ? `\nDelay moved ${(m.dtau * 1000).toFixed(1)} ms since measuring` : noPilot ? '\nNo helper tone was heard, so it cannot follow delay changes. It may stop working after a while: measure again if it does.' : ''}${m.limited ? '\nAt the volume limit, so it can only cancel part of the hum.' : ''}${trip && Date.now() - tripAt < 15000 ? '\n' + trip : ''}`);
+function onAuto(m) {
+  abLog?.push(m); if (mode !== 'auto' || ended) return;
+  const now = m.state === 'on' || m.state === 'paused'; if (now !== locked) { locked = now; ui(); }
+  const f = m.tones.map(t => t.f.toFixed(1) + ' Hz').join(' and '), st = {
+    listen: m.waited < 9 ? 'Listening for the hum. The speaker is silent.' : 'No steady hum right now. Waiting quietly, and it will start by itself when the hum does.',
+    learn: `Found ${f}. Playing short test sounds to learn how your speaker sounds here.`, on: `Canceling ${f}, and still adjusting.`, paused: 'Paused for comparison.', fade: 'Going quiet.' }[m.state];
+  say('canO', st + (m.state === 'on' && m.limited ? '\nAt the volume limit, so it can only cancel part of the hum.' : '') + (trip && Date.now() - tripAt < 15000 ? '\n' + trip : ''), m.state === 'on' ? 'good' : '');
 }
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
 $('ab').onclick = async () => {
   ab = true; ui(); const off = [], on = [], pow = L => L.reduce((s, m) => s + m.tones.reduce((q, t) => q + t.heard ** 2, 0), 0) / L.length;
-  for (let i = 0; i < 3 && ab && mode === 'cancel'; i++) for (const [a, o] of [[false, off], [true, on]]) {
-    say('abO', `Comparing, round ${i + 1} of 3: speaker ${a ? 'on' : 'off'}`); send({ type: 'active', on: a }); await wait(5); abLog = []; await wait(4); if (!ab || mode !== 'cancel') break; const L = abLog.filter(m => m.state === (a ? 'on' : 'paused')); if (L.length) o.push(pow(L));
+  for (let i = 0; i < 3 && ab && mode === 'auto'; i++) for (const [a, o] of [[false, off], [true, on]]) {
+    say('abO', `Comparing, round ${i + 1} of 3: speaker ${a ? 'on' : 'off'}`); send({ type: 'active', on: a }); await wait(5); abLog = []; await wait(4); if (!ab || mode !== 'auto') break; const L = abLog.filter(m => m.state === (a ? 'on' : 'paused')); if (L.length && L.every(m => m.tones.every(t => t.heard !== null))) o.push(pow(L));
   }
-  abLog = null; if (mode === 'cancel') send({ type: 'active', on: true });
+  abLog = null; if (mode === 'auto') send({ type: 'active', on: true });
   if (!ab || off.length < 2 || on.length < 2) say('abO', 'The comparison was interrupted. Try again while it is canceling.');
   else { const mean = z => z.reduce((a, b) => a + b) / z.length, d = 10 * Math.log10(mean(on) / mean(off)), sp = Math.max(...off) / Math.min(...off); say('abO', `These tones are ${Math.abs(d).toFixed(1)} dB ${d < 0 ? 'quieter' : 'louder'} with canceling on, at the phone.${sp > 2.5 ? '\nThe hum itself changed a lot during the test, so treat this as rough.' : ''}`, d < -1 ? 'good' : 'bad'); }
   ab = false; ui();
 };
 $('dark').onclick = () => $('night').classList.add('on'); $('night').onclick = () => $('night').classList.remove('on');
-if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) { $('mic').disabled = true; say('heard', 'This browser cannot do this. Open the page in Chrome on Android.', 'bad'); }
+if (!supported) { $('mic').disabled = $('go').disabled = true; say('canO', 'This browser cannot do this. Open the page in Chrome on Android.', 'bad'); }
