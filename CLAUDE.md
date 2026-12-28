@@ -6,7 +6,7 @@ This repo is public: never add names, addresses, places or recordings.
 
 ## Findings so far (from one 6-second phone recording)
 - Two clean tones at 35.2 and 37.1 Hz, about 15% of the recorded energy. A smeared cluster at 65-85 Hz holds over half.
-- Best-case prediction, 37 Hz tones: about -11 dB at 20 ms delay, -8 at 50 ms, -7 at 100-300 ms. So a long fixed delay is fine.
+- Best-case prediction, 37 Hz tones: about -11 dB at 20 ms delay, -8 at 50 ms, -7 at 100-300 ms. That came from 6 seconds only. Longer recordings show the pitch drifts, so keep the delay as short as possible.
 - Best-case prediction, 75 Hz cluster: -13 dB at 10 ms, -1 dB at 50 ms. Out of reach over Bluetooth.
 - Timing error limit at 37 Hz: 1 ms gives -13 dB, 2 ms gives -7 dB, 4.5 ms gives no benefit, 10 ms makes it 5 dB louder.
 - This engine on that recording, simulated room, 200 ms delay: about -6 dB in the 33-40 Hz band.
@@ -30,6 +30,12 @@ This repo is public: never add names, addresses, places or recordings.
 - `npm test` passes (17 tests). The page was also run in headless Chromium with a simulated room.
 - Published at https://soichih.github.io/hum-canceller/ (Pages, `main`, root).
 - Canceling has not been tried in a real room.
+
+## Windows app (`windows/`)
+- Native C# app: ASIO sound card, wired mic and a powered subwoofer. Independent of the web app. See `windows/README.md`.
+- `Live/Canceller.cs` is the math. `Live/Program.cs` decides when to play and has the sound card code. After a change, build and run `python windows/test.py` (no sound, no recordings).
+- Real room, one supervised run: 13-14 dB quieter at the mic in the first two on/off comparisons, about 6 dB on average over 6.5 minutes. Then the hum's pitch drifted and the safety check stopped it.
+- Open: pitch drift, long runs, how it sounds away from the mic. Not ready for unattended use.
 
 ## Next
 1. On the phone: Start, then Compare on and off. Does it get quieter in the real room?

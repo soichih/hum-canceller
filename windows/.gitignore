@@ -1,0 +1,8 @@
+bin/
+obj/
+*.f32
+*.wav
+*.dat
+live-*
+stop.txt
+__pycache__/

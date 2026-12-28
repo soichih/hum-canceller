@@ -25,6 +25,10 @@ Open it in Chrome on Android, over HTTPS, with the phone near your pillow and th
 - It ignores readings spoiled by loud bumps. If the hum gets louder it goes quiet and learns again, and stops after six tries. If the hum stops, it goes quiet and waits.
 - `analysis.js` has the spectrum and the speaker measurement. `app.js` is the screen.
 
+## Windows app
+
+[windows/](windows/) has a separate, faster version for a PC with a sound card, a wired microphone and a subwoofer.
+
 ## Limits
 
 - Only steady tones can be canceled. Voices, bangs and wavering rumbles can't.

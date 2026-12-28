@@ -1,0 +1,15 @@
+{
+  // Hum canceller settings. Save the file and a running canceller picks up the change within a few seconds.
+
+  // How long the hum must be heard before canceling starts, in seconds (2 to 15).
+  // Shorter = reacts sooner, longer = fewer false alarms.
+  "waitSeconds": 3,
+
+  // Ignore hums quieter than this at the mic, in dB (-75 to -50). Closer to 0 = only react to louder hums.
+  "quietestHumDb": -67,
+
+  // Canceling is switched off regularly to measure the real difference.
+  // Set offSeconds to 0 to keep it on all the time.
+  "onSeconds": 45,
+  "offSeconds": 15
+}
