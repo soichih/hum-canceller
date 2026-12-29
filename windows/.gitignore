@@ -6,3 +6,5 @@ obj/
 live-*
 stop.txt
 __pycache__/
+hum-log.csv
+weather.json

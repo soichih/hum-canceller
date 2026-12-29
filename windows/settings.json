@@ -11,5 +11,13 @@
   // Canceling is switched off regularly to measure the real difference.
   // Set offSeconds to 0 to keep it on all the time.
   "onSeconds": 45,
-  "offSeconds": 15
+  "offSeconds": 15,
+
+  // The fastest its own sound may get louder, in dB per second (1 to 20). Lower = gentler, but it takes longer to work.
+  // It can always get quieter at once.
+  "maxRiseDbPerSecond": 4,
+
+  // The loudest its own sound may get at the mic, in dB (-62 to -44). Lower = quieter.
+  // Too low and it cannot cancel a strong hum.
+  "loudestDb": -48
 }

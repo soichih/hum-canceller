@@ -33,9 +33,10 @@ This repo is public: never add names, addresses, places or recordings.
 
 ## Windows app (`windows/`)
 - Native C# app: ASIO sound card, wired mic and a powered subwoofer. Independent of the web app. See `windows/README.md`.
-- `Live/Canceller.cs` is the math. `Live/Program.cs` decides when to play and has the sound card code. After a change, build and run `python windows/test.py` (no sound, no recordings).
-- Real room, one supervised run: 13-14 dB quieter at the mic in the first two on/off comparisons, about 6 dB on average over 6.5 minutes. Then the hum's pitch drifted and the safety check stopped it.
-- Open: pitch drift, long runs, how it sounds away from the mic. Not ready for unattended use.
+- `Live/Canceller.cs` is the math. `Live/Program.cs` decides when to play and has the sound card code. `App/Program.cs` is the window; it runs `Live.dll` as a separate program. After a change, build and run `python windows/test.py` (no sound, no recordings).
+- Real room: typically 13-16 dB quieter at the mic, on against off.
+- The speaker's strength at the mic drifts by more than half within 20 minutes, so it is measured again while playing. Too strong an assumed speaker costs the most; up to twice too weak does no harm.
+- Open: a whole night with the newest version, how it sounds away from the mic, a second hum that stops suddenly. Not ready for unattended use.
 
 ## Next
 1. On the phone: Start, then Compare on and off. Does it get quieter in the real room?
